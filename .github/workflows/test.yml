@@ -1,0 +1,19 @@
+name: Test
+"on":
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  test-dev:
+    if: github.base_ref != 'main'
+    uses: ./.github/workflows/test-runner.yml
+    with:
+      environment: dev
+
+  test-production:
+    if: github.base_ref == 'main'
+    uses: ./.github/workflows/test-runner.yml
+    with:
+      environment: production

@@ -1,0 +1,54 @@
+name: Deploy app
+
+# Single-app reusable deploy workflow. One shopify.app.toml is maintained
+# in this repo (no separate file per environment) — client_id and name
+# are patched in place from this GitHub Environment's CLIENT_ID/APP_NAME
+# variables before validate/deploy. Each GitHub Environment (dev/staging/
+# production) holds its own CLIENT_ID/APP_NAME variables and its own
+# SHOPIFY_APP_AUTOMATION_TOKEN secret, all under the same names, so no
+# per-app name resolution is needed.
+"on":
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      allow_deletes:
+        description: "Allow deleting extensions/config on this deploy. Only enable for manual runs where deletion is intended."
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: ".nvmrc"
+      - run: npm ci
+      - name: Install Shopify CLI
+        run: npm install -g @shopify/cli@latest
+
+      - name: Render app config for ${{ inputs.environment }}
+        env:
+          CLIENT_ID: ${{ vars.CLIENT_ID }}
+          APP_NAME: ${{ vars.APP_NAME }}
+        run: ./scripts/render-app-config.sh
+
+      - name: Validate app config
+        env:
+          SHOPIFY_APP_AUTOMATION_TOKEN: ${{ secrets.SHOPIFY_APP_AUTOMATION_TOKEN }}
+        run: shopify app config validate --json
+
+      - name: Deploy to ${{ inputs.environment }}
+        env:
+          SHOPIFY_APP_AUTOMATION_TOKEN: ${{ secrets.SHOPIFY_APP_AUTOMATION_TOKEN }}
+        run: |
+          shopify app deploy \
+            --allow-updates \
+            ${{ inputs.allow_deletes && '--allow-deletes' || '' }} \
+            --message "$GITHUB_SHA" \
+            --source-control-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF"
